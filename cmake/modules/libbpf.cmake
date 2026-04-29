@@ -46,6 +46,16 @@ else()
 		string(APPEND LIBELF_COMPILER_STRING "-I${dir} ")
 	endforeach()
 
+	execute_process(
+		COMMAND ${CMAKE_C_COMPILER} -dumpmachine
+		OUTPUT_VARIABLE COMPILER_MACHINE
+	)
+	if(COMPILER_MACHINE MATCHES ^aarch64-)
+		# `-moutline-atomics` adds a dependency on libgcc for intrinsics such as `__aarch64_ldadd4_sync()`, which is not
+		# desirable when linking e.g. with MUSL.
+		set(LIBBPF_EXTRA_CFLAGS "-mno-outline-atomics")
+	endif()
+
 	ExternalProject_Add(
 		libbpf
 		PREFIX "${PROJECT_BINARY_DIR}/libbpf-prefix"
@@ -56,7 +66,7 @@ else()
 		BUILD_COMMAND
 			make BUILD_STATIC_ONLY=y OBJDIR=${LIBBPF_BUILD_DIR}/build
 			DESTDIR=${LIBBPF_BUILD_DIR}/root NO_PKG_CONFIG=1
-			"EXTRA_CFLAGS=-fPIC ${LIBELF_COMPILER_STRING} -I${ZLIB_INCLUDE} -Wno-error=discarded-qualifiers" "LDFLAGS=-Wl,-Bstatic"
+			"EXTRA_CFLAGS=-fPIC ${LIBELF_COMPILER_STRING} -I${ZLIB_INCLUDE} -Wno-error=discarded-qualifiers ${LIBBPF_EXTRA_CFLAGS}" "LDFLAGS=-Wl,-Bstatic"
 			"EXTRA_LDFLAGS=-L${LIBELF_SRC}/libelf/libelf -L${ZLIB_SRC}" -C ${LIBBPF_SRC}/libbpf/src
 			install install_uapi_headers
 		INSTALL_COMMAND ""
